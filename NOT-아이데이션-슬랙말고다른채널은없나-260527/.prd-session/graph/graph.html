@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>PRD MAS — Knowledge Graph (Round 1)</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body { margin: 0; font-family: -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; background: #f7f7f5; color: #222; }
+    #header { padding: 12px 20px; border-bottom: 1px solid #ddd; background: #fff; display: flex; align-items: center; justify-content: space-between; }
+    #header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+    #header .meta { font-size: 12px; color: #666; }
+    #app { display: flex; height: calc(100vh - 50px); }
+    #sidebar { width: 280px; border-right: 1px solid #ddd; background: #fff; overflow-y: auto; padding: 12px; box-sizing: border-box; font-size: 13px; }
+    #sidebar h2 { font-size: 12px; text-transform: uppercase; color: #888; margin: 12px 0 6px; letter-spacing: 0.05em; }
+    #sidebar .filter label { display: block; cursor: pointer; padding: 2px 0; }
+    #sidebar .filter input { margin-right: 6px; }
+    #graph { flex: 1; position: relative; overflow: hidden; }
+    #graph svg { width: 100%; height: 100%; display: block; }
+    #preview { width: 320px; border-left: 1px solid #ddd; background: #fff; overflow-y: auto; padding: 14px; box-sizing: border-box; font-size: 13px; line-height: 1.5; }
+    #preview h3 { margin: 0 0 8px; font-size: 14px; }
+    #preview .meta { font-size: 11px; color: #888; margin-bottom: 8px; }
+    #preview .meta span { display: inline-block; padding: 1px 6px; border-radius: 3px; background: #eee; margin-right: 4px; }
+    #preview .placeholder { color: #aaa; font-style: italic; }
+    .node { cursor: pointer; }
+    .node text { font-size: 11px; pointer-events: none; user-select: none; }
+    .node.god circle { stroke: #d63a3a; stroke-width: 2.5px; }
+    .node.orphan circle { fill: #ccc; }
+    .link.extracted { stroke: #444; stroke-opacity: 0.7; }
+    .link.inferred { stroke: #888; stroke-opacity: 0.5; }
+    .link.ambiguous { stroke: #aaa; stroke-opacity: 0.4; stroke-dasharray: 3,3; }
+    .legend { font-size: 11px; }
+    .legend .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <h1>PRD MAS — Knowledge Graph</h1>
+    <div class="meta">Round 1 · 14 nodes · 30 edges · 6 god-nodes</div>
+  </div>
+  <div id="app">
+    <div id="sidebar">
+      <div class="legend">
+        <h2>Node Types</h2>
+        <div><span class="swatch" style="background:#4a8bd8"></span>Concept</div>
+        <div><span class="swatch" style="background:#f0a045"></span>Entity</div>
+        <div><span class="swatch" style="background:#d63a3a"></span>Risk</div>
+        <div><span class="swatch" style="background:#7bb05a"></span>Vision</div>
+        <div><span class="swatch" style="background:#9a7ad4"></span>Decision</div>
+        <div style="margin-top:6px;color:#888;">red ring = god-node</div>
+      </div>
+      <div class="filter">
+        <h2>Filter by Type</h2>
+        <label><input type="checkbox" value="Concept" checked> Concept</label>
+        <label><input type="checkbox" value="Entity" checked> Entity</label>
+        <label><input type="checkbox" value="Risk" checked> Risk</label>
+        <label><input type="checkbox" value="Vision" checked> Vision</label>
+        <label><input type="checkbox" value="Decision" checked> Decision</label>
+      </div>
+      <div class="filter">
+        <h2>Edge Confidence</h2>
+        <label><input type="checkbox" value="EXTRACTED" checked> EXTRACTED</label>
+        <label><input type="checkbox" value="INFERRED" checked> INFERRED</label>
+        <label><input type="checkbox" value="AMBIGUOUS" checked> AMBIGUOUS</label>
+      </div>
+      <h2>God-Nodes (degree ≥ 5)</h2>
+      <ul style="padding-left:18px; margin-top:4px;">
+        <li>kpi-channel-scorecard (8)</li>
+        <li>persona-team-lead (5)</li>
+        <li>ux-design-principles (5)</li>
+        <li>notion-api (5)</li>
+        <li>risk-governance-and-compliance (5)</li>
+        <li>r1-conditional-and-r2-agenda (5)</li>
+      </ul>
+    </div>
+    <div id="graph"></div>
+    <div id="preview">
+      <div class="placeholder">노드를 클릭하면 위키 페이지 메타데이터를 표시합니다.</div>
+    </div>
+  </div>
+
+  <script>
+    const data = {
+      "nodes":[{"id":"persona-team-lead","type":"Concept","label":"Persona A 팀장","wiki_page":"wiki/concepts/persona-team-lead.md","degree":5,"is_god_node":true},{"id":"personas-secondary","type":"Concept","label":"보조·엣지 페르소나","wiki_page":"wiki/concepts/personas-secondary.md","degree":3,"is_god_node":false},{"id":"kpi-channel-scorecard","type":"Concept","label":"KPI-7 채점표","wiki_page":"wiki/concepts/kpi-channel-scorecard.md","degree":8,"is_god_node":true},{"id":"ux-design-principles","type":"Concept","label":"UX 원칙","wiki_page":"wiki/concepts/ux-design-principles.md","degree":5,"is_god_node":true},{"id":"moscow-priorities","type":"Concept","label":"MoSCoW","wiki_page":"wiki/concepts/moscow-priorities.md","degree":3,"is_god_node":false},{"id":"notion-api","type":"Entity","label":"Notion API","wiki_page":"wiki/entities/notion-api.md","degree":5,"is_god_node":true},{"id":"discord-api","type":"Entity","label":"Discord API","wiki_page":"wiki/entities/discord-api.md","degree":3,"is_god_node":false},{"id":"data-source-and-storage","type":"Entity","label":"Data+Storage+Engine","wiki_page":"wiki/entities/data-source-and-storage.md","degree":4,"is_god_node":false},{"id":"risk-notion-realtime-gap","type":"Risk","label":"R1 Notion 실시간 한계","wiki_page":"wiki/risks/risk-notion-realtime-gap.md","degree":3,"is_god_node":false},{"id":"risk-governance-and-compliance","type":"Risk","label":"R2 거버넌스·컴플라이언스","wiki_page":"wiki/risks/risk-governance-and-compliance.md","degree":5,"is_god_node":true},{"id":"risk-scope-creep-and-pull-vs-push","type":"Risk","label":"R3 Scope+Pull/Push","wiki_page":"wiki/risks/risk-scope-creep-and-pull-vs-push.md","degree":4,"is_god_node":false},{"id":"vision-natural-language-data-interface","type":"Vision","label":"V1 자연어 인터페이스","wiki_page":"wiki/visions/vision-natural-language-data-interface.md","degree":4,"is_god_node":false},{"id":"vision-moonshots","type":"Vision","label":"V2 Moonshots","wiki_page":"wiki/visions/vision-moonshots.md","degree":3,"is_god_node":false},{"id":"r1-conditional-and-r2-agenda","type":"Decision","label":"D-R1","wiki_page":"wiki/decisions/r1-conditional-and-r2-agenda.md","degree":5,"is_god_node":true}],
+      "links":[{"source":"persona-team-lead","target":"ux-design-principles","type":"REQUIRES","confidence":"EXTRACTED"},{"source":"persona-team-lead","target":"personas-secondary","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"persona-team-lead","target":"kpi-channel-scorecard","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"risk-scope-creep-and-pull-vs-push","target":"persona-team-lead","type":"THREATENS","confidence":"EXTRACTED"},{"source":"risk-governance-and-compliance","target":"personas-secondary","type":"THREATENS","confidence":"EXTRACTED"},{"source":"personas-secondary","target":"ux-design-principles","type":"REQUIRES","confidence":"INFERRED"},{"source":"kpi-channel-scorecard","target":"notion-api","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"kpi-channel-scorecard","target":"discord-api","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"vision-moonshots","target":"kpi-channel-scorecard","type":"ENABLES","confidence":"EXTRACTED"},{"source":"kpi-channel-scorecard","target":"ux-design-principles","type":"ENABLES","confidence":"EXTRACTED"},{"source":"risk-notion-realtime-gap","target":"ux-design-principles","type":"THREATENS","confidence":"EXTRACTED"},{"source":"moscow-priorities","target":"kpi-channel-scorecard","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"moscow-priorities","target":"r1-conditional-and-r2-agenda","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"risk-scope-creep-and-pull-vs-push","target":"moscow-priorities","type":"THREATENS","confidence":"EXTRACTED"},{"source":"notion-api","target":"data-source-and-storage","type":"DEPENDS_ON","confidence":"EXTRACTED"},{"source":"risk-notion-realtime-gap","target":"notion-api","type":"THREATENS","confidence":"EXTRACTED"},{"source":"risk-governance-and-compliance","target":"notion-api","type":"THREATENS","confidence":"EXTRACTED"},{"source":"risk-scope-creep-and-pull-vs-push","target":"notion-api","type":"THREATENS","confidence":"INFERRED"},{"source":"discord-api","target":"data-source-and-storage","type":"DEPENDS_ON","confidence":"EXTRACTED"},{"source":"risk-governance-and-compliance","target":"discord-api","type":"THREATENS","confidence":"EXTRACTED"},{"source":"risk-governance-and-compliance","target":"data-source-and-storage","type":"THREATENS","confidence":"EXTRACTED"},{"source":"vision-moonshots","target":"data-source-and-storage","type":"REQUIRES","confidence":"EXTRACTED"},{"source":"vision-natural-language-data-interface","target":"persona-team-lead","type":"ENABLES","confidence":"EXTRACTED"},{"source":"vision-natural-language-data-interface","target":"vision-moonshots","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"vision-natural-language-data-interface","target":"ux-design-principles","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"vision-natural-language-data-interface","target":"kpi-channel-scorecard","type":"CO_OCCURS","confidence":"EXTRACTED"},{"source":"r1-conditional-and-r2-agenda","target":"risk-notion-realtime-gap","type":"MITIGATES","confidence":"EXTRACTED"},{"source":"r1-conditional-and-r2-agenda","target":"risk-governance-and-compliance","type":"MITIGATES","confidence":"EXTRACTED"},{"source":"r1-conditional-and-r2-agenda","target":"risk-scope-creep-and-pull-vs-push","type":"MITIGATES","confidence":"EXTRACTED"},{"source":"r1-conditional-and-r2-agenda","target":"kpi-channel-scorecard","type":"CO_OCCURS","confidence":"EXTRACTED"}]
+    };
+
+    const COLORS = { Concept:"#4a8bd8", Entity:"#f0a045", Risk:"#d63a3a", Vision:"#7bb05a", Decision:"#9a7ad4" };
+
+    const graphEl = document.getElementById("graph");
+    const W = () => graphEl.clientWidth;
+    const H = () => graphEl.clientHeight;
+
+    const svg = d3.select("#graph").append("svg");
+    const g = svg.append("g");
+    svg.call(d3.zoom().scaleExtent([0.3, 3]).on("zoom", (e) => g.attr("transform", e.transform)));
+
+    const sim = d3.forceSimulation(data.nodes)
+      .force("link", d3.forceLink(data.links).id(d=>d.id).distance(d=>d.type==="CO_OCCURS"?100:130))
+      .force("charge", d3.forceManyBody().strength(-400))
+      .force("center", d3.forceCenter(W()/2, H()/2))
+      .force("collide", d3.forceCollide().radius(d => 8 + d.degree*2));
+
+    const link = g.append("g").selectAll("line")
+      .data(data.links).enter().append("line")
+      .attr("class", d => "link " + d.confidence.toLowerCase())
+      .attr("stroke-width", 1.4);
+
+    const node = g.append("g").selectAll("g.node")
+      .data(data.nodes).enter().append("g")
+      .attr("class", d => "node" + (d.is_god_node?" god":""))
+      .call(d3.drag().on("start", dragStart).on("drag", dragged).on("end", dragEnd))
+      .on("click", (e, d) => showPreview(d));
+
+    node.append("circle")
+      .attr("r", d => 7 + d.degree*1.4)
+      .attr("fill", d => COLORS[d.type]);
+
+    node.append("text")
+      .attr("dx", d => 10 + d.degree*1.4)
+      .attr("dy", "0.32em")
+      .text(d => d.label);
+
+    sim.on("tick", () => {
+      link.attr("x1",d=>d.source.x).attr("y1",d=>d.source.y).attr("x2",d=>d.target.x).attr("y2",d=>d.target.y);
+      node.attr("transform", d=>`translate(${d.x},${d.y})`);
+    });
+
+    function dragStart(e,d){ if(!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; }
+    function dragged(e,d){ d.fx=e.x; d.fy=e.y; }
+    function dragEnd(e,d){ if(!e.active) sim.alphaTarget(0); d.fx=null; d.fy=null; }
+
+    function showPreview(d){
+      const p = document.getElementById("preview");
+      p.innerHTML = `
+        <h3>${d.label}</h3>
+        <div class="meta">
+          <span style="background:${COLORS[d.type]};color:#fff">${d.type}</span>
+          <span>degree: ${d.degree}</span>
+          ${d.is_god_node?'<span style="background:#d63a3a;color:#fff">GOD</span>':""}
+        </div>
+        <div style="font-size:11px;color:#666;margin-bottom:8px;">id: <code>${d.id}</code></div>
+        <div style="font-size:12px;"><b>Wiki:</b><br><code>${d.wiki_page}</code></div>
+        <div style="margin-top:12px;font-size:11px;color:#888;">위키 페이지를 직접 보려면 파일 시스템에서 위 경로를 여세요.</div>
+      `;
+    }
+
+    // Filters
+    function applyFilters(){
+      const nodeTypes = new Set([...document.querySelectorAll('#sidebar .filter input[value]')].filter(c=>["Concept","Entity","Risk","Vision","Decision"].includes(c.value)&&c.checked).map(c=>c.value));
+      const conf = new Set([...document.querySelectorAll('#sidebar .filter input[value]')].filter(c=>["EXTRACTED","INFERRED","AMBIGUOUS"].includes(c.value)&&c.checked).map(c=>c.value));
+      node.style("display", d => nodeTypes.has(d.type)?null:"none");
+      link.style("display", d => nodeTypes.has(d.source.type)&&nodeTypes.has(d.target.type)&&conf.has(d.confidence)?null:"none");
+    }
+    document.querySelectorAll('#sidebar input[type=checkbox]').forEach(cb=>cb.addEventListener("change", applyFilters));
+
+    window.addEventListener("resize", ()=>{
+      sim.force("center", d3.forceCenter(W()/2, H()/2));
+      sim.alpha(0.3).restart();
+    });
+  </script>
+</body>
+</html>

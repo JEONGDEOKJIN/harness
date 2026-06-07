@@ -1,0 +1,12 @@
+# 토큰/비밀 (절대 커밋 금지)
+.env
+*.json
+# 서비스계정 키 등 자격증명
+*credentials*
+*key*.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

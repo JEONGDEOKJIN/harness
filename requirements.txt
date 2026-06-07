@@ -1,0 +1,4 @@
+# phase3.5 Slack 봇 의존성 (phase3 엔진 의존성 google-cloud-bigquery/openpyxl 은 별도)
+slack_bolt>=1.28.0
+python-dotenv>=1.0.0
+formulas>=1.3.4
